@@ -1,0 +1,4 @@
+-r requirements.txt
+# Optional real face-landmark backend for LIVE_CV mode.
+mediapipe==0.10.21
+

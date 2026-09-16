@@ -1,0 +1,78 @@
+:root{
+  font-family:Inter,"Segoe UI",system-ui,sans-serif;
+  color:#17212b;
+  background:#f3f5f7;
+  font-synthesis:none;
+  --ink:#17212b;
+  --muted:#667482;
+  --line:#dde3e8;
+  --soft:#f6f8f9;
+  --green:#177e6d;
+  --green-soft:#eaf6f2;
+  --amber:#b96b08;
+  --amber-soft:#fff6e7;
+  --red:#c63e44;
+  --red-soft:#fff0f1;
+  --navy:#13222d;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f7}
+button,select,input{font:inherit}
+button{cursor:pointer}
+.appShell{max-width:1560px;margin:auto;padding:20px 26px 42px}
+.topbar{display:grid;grid-template-columns:1fr auto auto;gap:26px;align-items:center;padding:4px 0 18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}
+.brandMark{display:grid;place-items:center;width:43px;height:43px;border-radius:12px;color:#fff;background:var(--navy);font-size:14px;font-weight:900;letter-spacing:.06em;box-shadow:0 6px 16px #13222d22}
+.eyebrow{margin:0 0 4px;color:#768491;font-size:10px;font-weight:900;letter-spacing:.13em}
+h1,h2,p{margin-top:0}
+.topbar h1{margin:0;font-size:25px;line-height:1;color:#12202a}
+.privacy{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.privacy span{padding:6px 8px;border:1px solid #cde2da;border-radius:6px;color:#256f61;background:#f1faf7;font-size:9px;font-weight:900;letter-spacing:.07em}
+.connection{display:flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#7a8792;font-size:10px;font-weight:900;letter-spacing:.05em}
+.connection i,.cameraHealth i,.cameraFooter i{width:8px;height:8px;border-radius:50%;background:#b8c0c6}
+.connection.online i,.cameraHealth i.ready,.cameraFooter i{background:#22a482;box-shadow:0 0 0 4px #22a48218}
+.controlPanel{display:grid;grid-template-columns:auto minmax(390px,1fr) minmax(230px,.6fr) auto;gap:18px;align-items:end;margin:16px 0;padding:15px 17px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 3px 12px #26374608}
+.controlGroup>label{display:block;margin-bottom:7px;color:#687681;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.08em}
+.controlGroup label strong{float:right;color:#17212b}
+.segmented{display:flex;padding:3px;border-radius:8px;background:#eef1f3}
+.segmented button{padding:8px 14px;border:0;border-radius:6px;background:transparent;color:#67747f;font-size:12px;font-weight:800}
+.segmented .selected{color:#fff;background:var(--navy);box-shadow:0 2px 6px #13222d20}
+.scenarioControl{display:grid;grid-template-columns:auto 205px 1fr;align-items:center;gap:10px}
+.scenarioControl>label{margin:0}
+.scenarioControl select{height:38px;padding:0 10px;border:1px solid #d5dce1;border-radius:7px;color:#1d2932;background:#fff;font-size:12px;font-weight:800}
+.scenarioControl select:disabled{color:#78848e;background:#f5f6f7}
+.scenarioControl small{color:#77848f;font-size:11px}
+.speedControl input{width:100%;accent-color:var(--green)}
+.resetButton{height:38px;padding:0 16px;border:1px solid #e4c6c8;border-radius:7px;color:#a73339;background:#fff6f6;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
+.errorBanner{margin-bottom:15px;padding:11px 14px;border:1px solid #efc3c6;border-radius:8px;color:#a92f36;background:#fff2f3;font-size:12px}
+.cockpitGrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(420px,.8fr);gap:16px;align-items:start}
+.cameraPanel,.statusPanel,.chartPanel,.contextPanel,.eventsPanel{border:1px solid var(--line);border-radius:13px;background:#fff;box-shadow:0 4px 16px #1c2b3709}
+.cameraPanel,.statusPanel,.chartPanel,.contextPanel,.eventsPanel{padding:17px}
+.panelHeading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:13px}
+.panelHeading h2{margin:0;color:#19252e;font-size:17px}
+.panelHeading>span{color:#75818b;font-size:10px;font-weight:800}
+.cameraHealth{display:flex;align-items:center;gap:7px;color:#61707b;font-size:10px;font-weight:900;letter-spacing:.06em}
+.cameraShell{padding:9px;border:1px solid #273742;border-radius:15px;background:#16242e;box-shadow:inset 0 0 0 2px #ffffff08,0 8px 20px #13222d18}
+.preview{position:relative;min-height:530px;overflow:hidden;border:1px solid #344954;border-radius:9px;background:radial-gradient(circle at 50% 38%,#344a55,#111c23 72%)}
+.annotatedPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cameraHud{position:absolute;z-index:2;padding:5px 7px;border-radius:4px;color:#e9f4f0;background:#0b141aaa;font-family:"Segoe UI",sans-serif;font-size:9px;font-weight:900;letter-spacing:.09em;text-shadow:0 1px 2px #000}
+.cameraHud.topLeft{left:13px;top:12px}.cameraHud.topRight{right:13px;top:12px}.cameraHud.bottomLeft{left:13px;bottom:12px}.cameraHud.bottomRight{right:13px;bottom:12px}
+.cameraHud.topRight i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:#ff555b;box-shadow:0 0 0 4px #ff555b22}
+.focusCorner{position:absolute;z-index:2;width:34px;height:34px;opacity:.8}
+.cornerTL{left:8%;top:15%;border-left:2px solid #d7fff3;border-top:2px solid #d7fff3}.cornerTR{right:8%;top:15%;border-right:2px solid #d7fff3;border-top:2px solid #d7fff3}.cornerBL{left:8%;bottom:15%;border-left:2px solid #d7fff3;border-bottom:2px solid #d7fff3}.cornerBR{right:8%;bottom:15%;border-right:2px solid #d7fff3;border-bottom:2px solid #d7fff3}
+.cameraFooter{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:10px 5px 2px;color:#c2cbd0;font-size:10px}
+.cameraFooter div{display:flex;align-items:center;gap:7px;color:#8fe0ca;font-weight:800}.cameraFooter span{font-weight:800}.cameraFooter small{color:#85959e}
+.simulationVisual{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#dfe9ed}
+.simulationVisual strong{font-size:27px}.simulationVisual p{margin:8px 0 0;color:#9fb0b8}
+.simRoad{position:relative;width:150px;height:70px;margin:0 auto 18px;overflow:hidden;border-radius:70px 70px 8px 8px;background:linear-gradient(150deg,#324852,#192832)}
+.simRoad:before,.simRoad:after{content:"";position:absolute;bottom:0;width:2px;height:62px;background:#e7f2ee;transform-origin:bottom}.simRoad:before{left:43px;transform:rotate(18deg)}.simRoad:after{right:43px;transform:rotate(-18deg)}.simRoad span{position:absolute;left:50%;bottom:0;width:2px;height:50px;background:repeating-linear-gradient(#8fe0ca 0 9px,transparent 9px 18px)}
+.updated{padding:5px 7px;border-radius:5px;color:#177e6d!important;background:#eaf6f2}
+.signalGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.signalCard{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:68px;padding:10px 11px;border:1px solid #e1e6ea;border-left:3px solid #cbd3d9;border-radius:8px;background:#fbfcfc}
+.signalCard div{display:grid;gap:4px;min-width:0}.signalCard label{color:#64727d;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.07em}.signalCard small{overflow:hidden;color:#8a959e;font-size:9px;text-overflow:ellipsis;white-space:nowrap}.signalCard strong{color:#1a2730;font-size:16px;text-align:right;white-space:nowrap}.signalCard.ok,.signalCard.low{border-left-color:var(--green);background:#fbfefd}.signalCard.warning,.signalCard.medium{border-left-color:#e29a31;background:#fffdfa}.signalCard.danger,.signalCard.high,.signalCard.critical{border-left-color:var(--red);background:#fffafa}.signalCard.muted strong{color:#89959e}.signalCard.low strong,.levelPill.low{color:var(--green)}.signalCard.medium strong,.levelPill.medium{color:var(--amber)}.signalCard.high strong,.signalCard.critical strong,.levelPill.high,.levelPill.critical{color:var(--red)}
+.warningPanel{display:grid;grid-template-columns:auto 1fr auto;gap:11px;align-items:center;margin-top:10px;padding:12px;border:1px solid #cae6dc;border-radius:10px;background:var(--green-soft)}
+.warningIcon{display:grid;place-items:center;width:33px;height:33px;border-radius:50%;color:#fff;background:var(--green);font-size:17px;font-weight:900}.warningCopy{display:grid;gap:3px}.warningCopy label{color:#26705f;font-size:9px;font-weight:900;letter-spacing:.08em}.warningCopy strong{font-size:13px}.warningCopy small{color:#6b7b77;font-size:9px}.warningPanel button{padding:7px 9px;border:1px solid currentColor;border-radius:6px;color:inherit;background:#fff;font-size:9px;font-weight:900}.warningPanel.medium{border-color:#f0d4a9;background:var(--amber-soft)}.warningPanel.medium .warningIcon{background:var(--amber)}.warningPanel.medium .warningCopy label{color:var(--amber)}.warningPanel.high,.warningPanel.critical{border-color:#edb9bd;background:var(--red-soft)}.warningPanel.high .warningIcon,.warningPanel.critical .warningIcon{background:var(--red)}.warningPanel.high .warningCopy label,.warningPanel.critical .warningCopy label{color:var(--red)}
+.lowerGrid{display:grid;grid-template-columns:1.4fr .8fr;gap:16px;margin-top:16px}.chart{height:195px}.contextStats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.contextStats div{padding:12px;border:1px solid #e2e7ea;border-radius:8px;background:#fafbfb}.contextStats label{display:block;color:#76838d;font-size:9px;font-weight:900;text-transform:uppercase}.contextStats strong{display:block;margin-top:5px;font-size:21px}.contextStats small{font-size:10px}.contextPanel>p{margin:13px 0 0;color:#71808a;font-size:11px;line-height:1.55}
+.eventsPanel{margin-top:16px}.tableWrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid #e6eaed;font-size:11px}th{color:#76838d;background:#fafbfb;font-size:9px;text-transform:uppercase;letter-spacing:.06em}.levelPill{display:inline-block;padding:4px 6px;border-radius:5px;background:#f1f4f5;font-size:9px}.feedbackButtons{display:flex;gap:5px}.feedbackButtons button{padding:5px 7px;border:1px solid #d8dfe3;border-radius:5px;color:#53616c;background:#fff;font-size:9px}.feedbackDone{color:var(--green);font-weight:800}.empty{text-align:center;color:#84919b;padding:26px}
+@media(max-width:1180px){.cockpitGrid{grid-template-columns:1fr}.preview{min-height:500px}.controlPanel{grid-template-columns:1fr 1fr}.scenarioControl{grid-template-columns:auto 1fr}.scenarioControl small{grid-column:1/-1}.statusPanel{order:2}}
+@media(max-width:760px){.appShell{padding:14px}.topbar{grid-template-columns:1fr auto}.privacy{grid-column:1/-1;justify-content:flex-start}.controlPanel,.lowerGrid{grid-template-columns:1fr}.scenarioControl{display:block}.scenarioControl select{width:100%;margin-bottom:6px}.preview{min-height:360px}.signalGrid{grid-template-columns:1fr}.cameraFooter{grid-template-columns:1fr}.cameraFooter span,.cameraFooter small{display:none}.connection{font-size:0}.feedbackButtons{flex-direction:column}}

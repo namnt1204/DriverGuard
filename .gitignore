@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+driverguard.db
+*.weights
+*.onnx
+*.pt
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+.env
+*.log
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

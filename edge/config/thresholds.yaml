@@ -1,0 +1,41 @@
+# Engineering defaults for the demo. Calibrate with representative drivers/data.
+quality:
+  brightness_reference: 0.35
+  blur_variance_reference: 500.0
+  brightness_weight: 0.45
+  blur_weight: 0.35
+  face_weight: 0.20
+  good_score: 0.60
+  face_scale_factor: 1.10
+  face_min_neighbors: 5
+  face_min_size_px: 60
+  eye_scale_factor: 1.10
+  eye_min_neighbors: 4
+  eye_min_size_px: 20
+  minimum_brightness: 0.08
+  minimum_blur_score: 0.03
+vision:
+  ear_closed_threshold: 0.20
+  mar_yawn_threshold: 0.60
+  phone_confidence: 0.50
+  face_detection_confidence: 0.50
+  pose_smoothing_alpha: 0.25
+phone:
+  confidence_threshold: 0.25
+  input_size: 416
+  detection_interval_ms: 350
+  enter_hits: 2
+  exit_misses: 3
+temporal:
+  perclos_window_seconds: 60
+  max_eye_samples: 3600
+  max_yawn_events: 300
+  prolonged_eye_ms: 1500
+  blink_max_ms: 500
+  yawn_min_ms: 1200
+  look_away_degrees: 25.0
+  head_down_degrees: 20.0
+  neck_tilt_degrees: 25.0
+  head_slump_min_ms: 1500
+  look_away_ms: 1800
+  phone_presence_ms: 1000

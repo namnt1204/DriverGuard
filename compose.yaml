@@ -1,0 +1,11 @@
+services:
+  driverguard:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DRIVERGUARD_DB: /data/driverguard.db
+    volumes:
+      - driverguard-data:/data
+volumes:
+  driverguard-data:

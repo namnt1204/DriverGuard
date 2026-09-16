@@ -1,0 +1,43 @@
+# Engineering defaults for the demo. Calibrate with representative data before
+# any real-world use. All features are normalized to [0, 1] before weighting.
+risk:
+  normalization:
+    perclos: 0.35
+    prolonged_eye_min_ms: 1500
+    prolonged_eye_ms: 2000
+    yawns_5m: 3
+    head_nods: 3
+    fatigue_trend: 0.70
+    phone_min_ms: 1000
+    phone_full_scale_ms: 1500
+    look_away_min_ms: 1800
+    look_away_full_scale_ms: 2500
+
+  weights:
+    fatigue:
+      perclos: 0.20
+      prolonged_eye: 0.60
+      yawn: 0.10
+      head_nod: 0.03
+      fatigue_trend: 0.07
+    distraction:
+      phone: 0.65
+      look_away: 0.35
+
+  context:
+    speed:
+      parked_multiplier: 0.55
+      base_multiplier: 0.85
+      max_kmh: 100
+      max_bonus: 0.40
+    driving_duration:
+      full_scale_minutes: 240
+      max_bonus: 0.20
+
+  levels:
+    medium_enter: 0.40
+    high_enter: 0.65
+    critical_enter: 0.82
+    medium_exit: 0.30
+    high_exit: 0.55
+    critical_exit: 0.70

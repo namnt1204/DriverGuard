@@ -1,0 +1,7 @@
+# Engineering defaults for the demo. Calibrate before real-world use.
+alert:
+  cooldown_seconds: 8
+  messages:
+    MEDIUM: "Please stay attentive"
+    HIGH: "Driver attention risk detected"
+    CRITICAL: "High risk — pull over and rest when safe"
