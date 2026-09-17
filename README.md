@@ -2,6 +2,8 @@
 
 An end-to-end, privacy-first driver monitoring demo. It has deterministic simulation scenarios for reliable presentations and an optional MediaPipe webcam path for EAR, MAR and landmark-based head pose.
 
+> 📖 **Developer Guide:** Hướng dẫn cài đặt chi tiết & Luồng kiến trúc dành cho Developer xem tại [README_DEV.md](README_DEV.md).
+
 ## Five-minute demo
 
 ```powershell
@@ -132,6 +134,9 @@ Useful endpoints:
 Thresholds are engineering defaults in `edge/config/*.yaml` and require calibration before any real-world evaluation. Runtime settings are intentionally session-only.
 
 ## Repository map
+## Project Structure
+
+A modular, multi-agent architecture separating perception, temporal tracking, risk assessment, and telemetry broadcasting:
 
 ```text
 edge/
@@ -145,7 +150,78 @@ frontend-fallback/ no-Node dashboard served by FastAPI
 simulator/      fake CAN source
 samples/        local-video guidance
 tests/          temporal, risk, scenario, API and privacy tests
+DriverGuard/
+├── backend/                  # FastAPI web server and database
+│   └── app/
+│       ├── main.py           # Application entrypoint, REST endpoints & WebSocket handler
+│       └── db/
+│           └── database.py   # SQLite database (metadata & event logs only, zero images)
+├── edge/                     # Core on-device DMS pipeline & agents
+│   ├── orchestrator.py       # Pipeline orchestrator managing agent lifecycles & data flow
+│   ├── event_bus.py          # Asynchronous publish/subscribe message bus
+│   ├── config_loader.py      # Dynamic configuration loader for YAML thresholds
+│   ├── agents/               # Autonomous edge processing agents
+│   │   ├── quality_agent.py  # Image quality & lighting assessment (raw frame inspection)
+│   │   ├── vision_agent.py   # MediaPipe facial landmarks, EAR, MAR & head pose calculation
+│   │   ├── phone_detector.py # YOLOv4-tiny cell phone detector with debounce filtering
+│   │   ├── temporal_agent.py # Temporal windowing, PERCLOS, blink counting & look-away duration
+│   │   ├── risk_agent.py     # Multi-factor risk engine (fatigue + distraction + speed context)
+│   │   ├── memory_agent.py   # Short-term session memory & driver baseline tracker
+│   │   ├── alert_agent.py    # Alert generation, rate-limiting, deduplication & acknowledgement
+│   │   └── telemetry_agent.py# Telemetry payload aggregation for backend distribution
+│   ├── schemas/              # Pydantic data schemas enforcing metadata-only contracts
+│   │   ├── vision.py         # Face landmarks, eye/mouth states, head pose models
+│   │   ├── temporal.py       # Rolling metrics, PERCLOS, closure duration models
+│   │   ├── risk.py           # Risk scores, factor breakdowns, driver status models
+│   │   └── alert.py          # Alert levels, acknowledge states, event payloads
+│   ├── config/               # Calibrated thresholds and tuning parameters (YAML)
+│   │   ├── thresholds.yaml   # EAR, MAR, head angle thresholds & time limits
+│   │   ├── risk.yaml         # Risk weighting factors & speed context multipliers
+│   │   └── alerts.yaml       # Alert severity levels, cooldowns & trigger criteria
+│   └── models/               # Pre-trained edge model configs (YOLOv4-tiny cfg)
+├── frontend/                 # Primary dashboard (React + TypeScript + Vite)
+│   └── src/                  # Reactive UI components for real-time telemetry visualization
+├── frontend-fallback/        # Standalone, no-build fallback dashboard (Vanilla HTML/CSS/JS)
+├── simulator/                # Simulation harness
+│   └── can_simulator.py      # Vehicle CAN bus telematics simulator (speed, steering, gears)
+├── samples/                  # Video sample guides for offline webcam emulation
+└── tests/                    # Automated test suite (Pytest)
+    ├── test_vision.py        # Facial landmark & head pose validation
+    ├── test_temporal.py      # PERCLOS, blink detection & duration window tests
+    ├── test_risk.py          # Risk calculation & speed multiplier tests
+    ├── test_scenarios.py     # End-to-end deterministic scenario verifications
+    ├── test_privacy.py       # Privacy firewall tests (ensures 0 raw image leakage)
+    └── test_phone_detector.py# Phone detection debounce & failure handling tests
 ```
+
+### Key Components & Responsibilities
+
+- **`edge/` (On-Device Edge Pipeline)**:
+  - **`orchestrator.py`**: Manages the processing loop, handles frame acquisition (webcam/video) or scenario simulation, and coordinates data flow through agents.
+  - **`agents/`**: Autonomous micro-agents with clear division of responsibilities:
+    - **`QualityAgent`** & **`VisionAgent`**: The *only* components permitted to inspect raw camera frames. They extract numeric metrics (EAR, MAR, Euler angles) and immediately discard the frame.
+    - **`PhoneDetector`**: Runs YOLOv4-tiny for cell phone detection at reduced framerates with debounce logic to prevent spurious spikes.
+    - **`TemporalAgent`**: Calculates rolling-window temporal metrics such as PERCLOS (percentage of eye closure), blink duration vs. prolonged closure, and persistent look-away time.
+    - **`RiskAgent`**: Multi-factor scoring engine combining fatigue, distraction, and vehicle speed context with hysteresis to prevent alert flickering.
+    - **`MemoryAgent` & `AlertAgent`**: Track driver baseline history, emit alert tiers (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), and handle driver acknowledgement states.
+    - **`TelemetryAgent`**: Packages sanitized numeric telemetry for backend distribution.
+  - **`schemas/`**: Pydantic models acting as a privacy firewall. Enforces that downstream consumers receive strictly numerical metadata—no image bytes, base64 strings, or facial embeddings.
+  - **`config/`**: YAML files defining operational thresholds (e.g. eye closure duration for drowsiness, yaw angle for look-away, risk weights).
+
+- **`backend/` (FastAPI & Persistence)**:
+  - Exposes REST endpoints for system control, threshold settings, and alert acknowledgement.
+  - Hosts `/ws/telemetry` WebSocket for low-latency streaming of numeric metrics to dashboards.
+  - Manages SQLite persistence for trip summaries, risk events, and human-in-the-loop validation labels (no image or binary blob storage).
+
+- **`frontend/` & `frontend-fallback/` (Monitoring Dashboard)**:
+  - **`frontend/`**: Full-featured React + TypeScript + Vite SPA featuring live telemetry gauges (EAR, MAR, PERCLOS, Head Pose 3D orientation), risk score trajectory, active alert banners, and scenario control.
+  - **`frontend-fallback/`**: Zero-dependency, vanilla HTML/CSS/JavaScript dashboard served directly by FastAPI if Node.js/npm is not installed.
+
+- **`simulator/` (Vehicle CAN Bus Simulator)**:
+  - Simulates vehicle telemetry (speed, steering angle, turn signals, gear) to feed real-time driving context (e.g., distinguishing phone use while parked at 0 km/h vs. driving at 80 km/h on a highway).
+
+- **`tests/` (Verification & Privacy Guarantee)**:
+  - Comprehensive Pytest test suite covering temporal state transitions, risk hysteresis, simulation scenario fidelity, and privacy boundary enforcement (asserting zero frame leakage into schemas and telemetry).
 
 LIVE CV phone detection uses OpenCV DNN with the packaged YOLOv4-tiny COCO model (`cell phone`, class 67). It runs at a lower rate than face landmarks and applies enter/exit debounce before emitting metadata, so a single false detection cannot immediately create an alert. If model loading or inference fails, the face pipeline continues and reports the detector as unavailable.
 
