@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import math
 import os
+from collections import deque
+from dataclasses import dataclass
 from pathlib import Path
 import shutil
 import tempfile
@@ -15,6 +17,15 @@ from edge.schemas.vision import QualityResult, VisionResult
 
 def _distance(a: Any, b: Any) -> float:
     return math.hypot(a.x - b.x, a.y - b.y)
+
+
+@dataclass(frozen=True, slots=True)
+class _EyeEvidence:
+    """Image-only evidence from one eye crop; no biometric data is retained."""
+
+    state: str
+    confidence: float
+    usable: bool
 
 
 class VisionAgent:
@@ -42,6 +53,10 @@ class VisionAgent:
         self._mesh_initialized = False
         self._latest_preview_jpeg: bytes | None = None
         self._pose_ema: tuple[float, float, float] | None = None
+        self._eye_states: deque[str] = deque(
+            maxlen=max(1, int(config.get("eye_state_window_frames", 1)))
+        )
+        self._stable_eye_state = "UNKNOWN"
 
     async def start(self) -> None: pass
     async def stop(self) -> None:
@@ -52,6 +67,8 @@ class VisionAgent:
         self._mesh_initialized = False
         self._latest_preview_jpeg = None
         self._pose_ema = None
+        self._eye_states.clear()
+        self._stable_eye_state = "UNKNOWN"
 
     def preview_jpeg(self) -> bytes | None:
         """Return the latest transient annotated preview; never a raw frame."""
@@ -209,6 +226,145 @@ class VisionAgent:
         p = [points[i] for i in indices]
         return (_distance(p[1], p[5]) + _distance(p[2], p[4])) / max(2 * _distance(p[0], p[3]), 1e-6)
 
+    def _eye_crop(
+        self,
+        frame: np.ndarray,
+        points: Any,
+        indices: tuple[int, ...],
+    ) -> np.ndarray | None:
+        """Crop a fixed-aspect eye ROI so false landmark height cannot imply OPEN."""
+        height, width = frame.shape[:2]
+        xs = np.array([points[index].x * width for index in indices], dtype=float)
+        ys = np.array([points[index].y * height for index in indices], dtype=float)
+        eye_width = max(float(xs.max() - xs.min()), 1.0)
+        center_x, center_y = float(xs.mean()), float(ys.mean())
+        half_width = eye_width * 0.62
+        half_height = eye_width * 0.28
+        x1, x2 = max(0, int(center_x - half_width)), min(width, int(center_x + half_width) + 1)
+        y1, y2 = max(0, int(center_y - half_height)), min(height, int(center_y + half_height) + 1)
+        if x2 - x1 < 8 or y2 - y1 < 5:
+            return None
+        return frame[y1:y2, x1:x2]
+
+    def _appearance_evidence(self, crop: np.ndarray | None) -> _EyeEvidence:
+        """Classify a crop using glare/contrast gating and iris-shape evidence.
+
+        This deliberately prefers UNKNOWN over a false OPEN. It is a lightweight
+        OpenCV classifier and can run in the existing CPU worker without another
+        runtime or external model file.
+        """
+        if crop is None or crop.size == 0:
+            return _EyeEvidence("UNKNOWN", 0.0, False)
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+        gray = cv2.resize(gray, (64, 32), interpolation=cv2.INTER_AREA)
+        glare_threshold = int(self.config.get("eye_glare_pixel_threshold", 235))
+        glare_ratio = float(np.mean(gray >= glare_threshold))
+        contrast = float(np.std(gray) / 255.0)
+        if (
+            glare_ratio > float(self.config.get("eye_max_glare_ratio", 0.12))
+            or contrast < float(self.config.get("eye_min_contrast", 0.055))
+        ):
+            return _EyeEvidence("UNKNOWN", 0.0, False)
+
+        normalized = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4)).apply(gray)
+        # Ignore frame/eyebrow edges and find the central dark structure. An
+        # open eye normally has a vertically extended iris/pupil; a closed eye
+        # is dominated by a thin horizontal lid line.
+        focus = normalized[5:27, 8:56]
+        cutoff = float(np.mean(focus) - 0.45 * np.std(focus))
+        dark = (focus < cutoff).astype(np.uint8)
+        count, _, stats, centroids = cv2.connectedComponentsWithStats(dark, 8)
+        candidates: list[tuple[int, int]] = []
+        for label in range(1, count):
+            x, y, component_width, component_height, area = stats[label]
+            center_x, center_y = centroids[label]
+            if area >= 5 and 10 <= center_x <= 38 and 3 <= center_y <= 19:
+                candidates.append((int(area), int(component_height)))
+        if not candidates:
+            return _EyeEvidence("UNKNOWN", 0.0, True)
+        _, component_height = max(candidates)
+        vertical_ratio = component_height / float(focus.shape[0])
+        if vertical_ratio >= 0.32:
+            confidence = min(1.0, 0.5 + (vertical_ratio - 0.32) * 2.5)
+            return _EyeEvidence("OPEN", confidence, True)
+        if vertical_ratio <= 0.20:
+            confidence = min(1.0, 0.5 + (0.20 - vertical_ratio) * 3.0)
+            return _EyeEvidence("CLOSED", confidence, True)
+        return _EyeEvidence("UNKNOWN", 0.35, True)
+
+    def _ear_state(self, ear: float) -> str:
+        closed = float(self.config["ear_closed_threshold"])
+        opened = closed + float(self.config.get("ear_hysteresis_margin", 0.0))
+        if ear < closed:
+            return "CLOSED"
+        if ear > opened:
+            return "OPEN"
+        # Hysteresis: retain a known state inside the ambiguous band.
+        return self._stable_eye_state
+
+    def _smooth_eye_state(self, candidate: str) -> str:
+        if candidate == "UNKNOWN":
+            # An occlusion breaks continuity; old OPEN votes must not leak
+            # across a glare interval and create a false-safe state.
+            self._eye_states.clear()
+            self._stable_eye_state = "UNKNOWN"
+            return "UNKNOWN"
+        self._eye_states.append(candidate)
+        required = max(1, int(self.config.get("eye_state_min_votes", 1)))
+        for state in ("CLOSED", "OPEN"):
+            if sum(value == state for value in self._eye_states) >= required:
+                self._stable_eye_state = state
+                return state
+        return "UNKNOWN"
+
+    def _classify_eyes(
+        self, frame: np.ndarray, points: Any
+    ) -> tuple[float, str, float]:
+        ears = [self._ear(points, indices) for indices in (self.LEFT_EYE, self.RIGHT_EYE)]
+        mean_ear = float(sum(ears) / len(ears))
+        ear_states = [self._ear_state(value) for value in ears]
+        if not bool(self.config.get("eye_hybrid_enabled", False)):
+            known_ear_states = [state for state in ear_states if state != "UNKNOWN"]
+            candidate = (
+                known_ear_states[0]
+                if known_ear_states and len(set(known_ear_states)) == 1
+                else "UNKNOWN"
+            )
+            return mean_ear, self._smooth_eye_state(candidate), 0.5
+        evidences = [
+            self._appearance_evidence(self._eye_crop(frame, points, indices))
+            for indices in (self.LEFT_EYE, self.RIGHT_EYE)
+        ]
+        minimum = float(self.config.get("eye_appearance_min_confidence", 0.0))
+
+        per_eye: list[str] = []
+        confidence_values: list[float] = []
+        for ear_state, evidence in zip(ear_states, evidences):
+            if not evidence.usable:
+                per_eye.append("UNKNOWN")
+            elif evidence.state != "UNKNOWN" and evidence.confidence >= minimum:
+                per_eye.append(evidence.state if evidence.state == ear_state else "UNKNOWN")
+                confidence_values.append(evidence.confidence)
+            else:
+                # Weak image evidence may support a conservative CLOSED, but
+                # can never support OPEN by itself. This is intentionally
+                # asymmetric: uncertainty must not become a false-safe state.
+                per_eye.append("CLOSED" if ear_state == "CLOSED" else "UNKNOWN")
+                confidence_values.append(0.5)
+
+        known = [state for state in per_eye if state != "UNKNOWN"]
+        if known and all(state == "CLOSED" for state in known):
+            # One trustworthy closed eye is useful safety evidence; the other
+            # eye may be hidden by asymmetric glare.
+            candidate = "CLOSED"
+        elif len(known) == 2 and all(state == "OPEN" for state in known):
+            # OPEN requires agreement from both eyes to avoid a false-safe state.
+            candidate = "OPEN"
+        else:
+            candidate = "UNKNOWN"
+        confidence = float(np.mean(confidence_values)) if confidence_values else 0.0
+        return mean_ear, self._smooth_eye_state(candidate), confidence
+
     def process(self, frame: np.ndarray, quality: QualityResult) -> VisionResult:
         # Do not gate all facial signals on the legacy full-face Haar detector.
         # A mask can hide the lower face while FaceMesh still has reliable eye
@@ -233,9 +389,11 @@ class VisionAgent:
         points = face_landmarks.landmark
         ear: float | None = None
         eye_state = "UNKNOWN"
+        eye_confidence = 0.0
         if quality.eye_visibility >= 0.5:
-            ear = (self._ear(points, self.LEFT_EYE) + self._ear(points, self.RIGHT_EYE)) / 2
-            eye_state = "CLOSED" if ear < self.config["ear_closed_threshold"] else "OPEN"
+            ear, eye_state, eye_confidence = self._classify_eyes(frame, points)
+        else:
+            self._smooth_eye_state("UNKNOWN")
         frame_height, frame_width = frame.shape[:2]
         pitch, yaw, roll = self._head_pose(points, frame_width, frame_height)
         mar: float | None = None
@@ -247,4 +405,5 @@ class VisionAgent:
             mouth_state = "YAWN" if mar > self.config["mar_yawn_threshold"] else "NORMAL"
         confidence = 0.9 if quality.face_visible else 0.7
         return VisionResult(face_detected=True, face_confidence=confidence, ear=ear, eye_state=eye_state,
+                            eye_confidence=eye_confidence,
                             mar=mar, mouth_state=mouth_state, yaw=yaw, pitch=pitch, roll=roll)
