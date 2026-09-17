@@ -9,7 +9,7 @@ from typing import AsyncIterator, Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -19,7 +19,8 @@ from edge.orchestrator import EdgeOrchestrator
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = ROOT / "frontend" / "dist"
-ASSET_DIR = FRONTEND_DIST / "assets"
+STATIC = FRONTEND_DIST if FRONTEND_DIST.exists() else ROOT / "frontend-fallback"
+ASSET_DIR = STATIC / "assets" if STATIC == FRONTEND_DIST else STATIC
 DB_PATH = Path(os.getenv("DRIVERGUARD_DB", str(ROOT / "driverguard.db")))
 try:
     CAMERA_INDEX = int(os.getenv("DRIVERGUARD_CAMERA", "0"))
@@ -168,31 +169,15 @@ async def local_preview(request: Request) -> StreamingResponse:
     )
 
 
-if ASSET_DIR.exists():
+if STATIC.exists():
     app.mount("/assets", StaticFiles(directory=ASSET_DIR), name="assets")
 
 
-@app.get("/", include_in_schema=False, response_model=None)
-async def dashboard() -> HTMLResponse | FileResponse:
-    index_html = FRONTEND_DIST / "index.html"
-    if index_html.exists():
-        return FileResponse(
-            index_html,
-            headers={"Cache-Control": "no-store, max-age=0"},
-        )
-    return HTMLResponse(
-        content="""
-        <!doctype html>
-        <html>
-        <head><title>DriverGuard - Frontend Not Built</title></head>
-        <body style="font-family: system-ui, sans-serif; background: #071015; color: #e9f3f5; padding: 40px; text-align: center;">
-            <h1 style="color: #ff6b6b;">Frontend Build Missing</h1>
-            <p>Production frontend assets were not found in <code>frontend/dist</code>.</p>
-            <p>To generate the full React dashboard, run:</p>
-            <pre style="background: #10232b; padding: 15px; border-radius: 8px; display: inline-block; color: #55e4b5;">cd frontend &amp;&amp; npm install &amp;&amp; npm run build</pre>
-            <p>Or run the Vite dev server with <code>npm run dev</code> inside <code>frontend/</code> and access <a href="http://localhost:5173" style="color: #55e4b5;">http://localhost:5173</a>.</p>
-        </body>
-        </html>
-        """,
-        status_code=503,
+@app.get("/", include_in_schema=False)
+async def dashboard() -> FileResponse:
+    # The Vite assets are content-hashed, but index.html selects which hash to
+    # load. Never let a presentation tab keep pointing at an older bundle.
+    return FileResponse(
+        STATIC / "index.html",
+        headers={"Cache-Control": "no-store, max-age=0"},
     )
