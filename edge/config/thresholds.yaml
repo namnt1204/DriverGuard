@@ -16,6 +16,9 @@ quality:
   minimum_blur_score: 0.03
 vision:
   ear_closed_threshold: 0.20
+  # EAR below this value is unambiguous closure and overrides weak/conflicting
+  # crop appearance evidence (common with dim webcams and reflective glasses).
+  ear_strong_closed_threshold: 0.15
   # OPEN uses a higher boundary than CLOSED to stop state chatter near 0.20.
   ear_hysteresis_margin: 0.03
   eye_hybrid_enabled: true

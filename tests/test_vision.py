@@ -15,6 +15,7 @@ def _point(x: float = 0.0, y: float = 0.0) -> SimpleNamespace:
 def _hybrid_agent() -> VisionAgent:
     return VisionAgent({
         "ear_closed_threshold": 0.20,
+        "ear_strong_closed_threshold": 0.15,
         "ear_hysteresis_margin": 0.03,
         "eye_hybrid_enabled": True,
         "eye_glare_pixel_threshold": 235,
@@ -63,6 +64,105 @@ def test_eye_appearance_rejects_glasses_glare() -> None:
 
     assert evidence.state == "UNKNOWN"
     assert evidence.usable is False
+
+
+@pytest.mark.parametrize("opened", (True, False))
+def test_strong_ear_closure_overrides_unreliable_crop(
+    monkeypatch: pytest.MonkeyPatch,
+    opened: bool,
+) -> None:
+    agent = _hybrid_agent()
+    crop = (
+        _synthetic_eye(opened=True)
+        if opened
+        else np.full((32, 64, 3), 250, dtype=np.uint8)
+    )
+    monkeypatch.setattr(agent, "_eye_crop", lambda *_args: crop)
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    points = _eye_points(closed=True)
+
+    ear, first, _ = agent._classify_eyes(frame, points)  # noqa: SLF001
+    _, second, _ = agent._classify_eyes(frame, points)  # noqa: SLF001
+
+    assert ear <= agent.config["ear_strong_closed_threshold"]
+    assert first == "UNKNOWN"  # Two-frame debounce remains active.
+    assert second == "CLOSED"
+
+
+@pytest.mark.parametrize("occluded_eye", ("left", "right"))
+@pytest.mark.parametrize("opened", (True, False))
+def test_one_visible_eye_drives_state_when_other_eye_is_occluded(
+    monkeypatch: pytest.MonkeyPatch,
+    occluded_eye: str,
+    opened: bool,
+) -> None:
+    agent = _hybrid_agent()
+    glare = np.full((32, 64, 3), 250, dtype=np.uint8)
+    visible = _synthetic_eye(opened=opened)
+
+    def crop_for_eye(_frame: np.ndarray, _points: object, indices: tuple[int, ...]) -> np.ndarray:
+        is_left = indices == agent.LEFT_EYE
+        is_occluded = is_left if occluded_eye == "left" else not is_left
+        return glare if is_occluded else visible
+
+    monkeypatch.setattr(agent, "_eye_crop", crop_for_eye)
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    points = _eye_points(closed=not opened)
+
+    assert agent._classify_eyes(frame, points)[1] == "UNKNOWN"  # noqa: SLF001
+    assert agent._classify_eyes(frame, points)[1] == (  # noqa: SLF001
+        "OPEN" if opened else "CLOSED"
+    )
+
+
+def test_partial_quality_does_not_discard_remaining_closed_eye(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    agent = _hybrid_agent()
+    agent.config.update({"mar_yawn_threshold": 0.60, "face_detection_confidence": 0.50})
+    points = _eye_points(closed=True)
+
+    class FakeMesh:
+        def process(self, _frame: np.ndarray) -> SimpleNamespace:
+            return SimpleNamespace(
+                multi_face_landmarks=[SimpleNamespace(landmark=points)]
+            )
+
+    agent._mesh = FakeMesh()
+    agent._mesh_initialized = True
+    glare = np.full((32, 64, 3), 250, dtype=np.uint8)
+    closed = _synthetic_eye(opened=False)
+    monkeypatch.setattr(
+        agent,
+        "_eye_crop",
+        lambda _frame, _points, indices: glare if indices == agent.LEFT_EYE else closed,
+    )
+    quality = QualityResult(
+        face_visible=False,
+        brightness_score=0.5,
+        blur_score=0.8,
+        eye_visibility=0.0,
+        mouth_visibility=1.0,
+        quality="PARTIAL",
+    )
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+
+    assert agent.process(frame, quality).eye_state == "UNKNOWN"
+    result = agent.process(frame, quality)
+
+    assert result.ear is not None
+    assert result.eye_state == "CLOSED"
+
+
+def test_both_eyes_occluded_remain_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = _hybrid_agent()
+    glare = np.full((32, 64, 3), 250, dtype=np.uint8)
+    monkeypatch.setattr(agent, "_eye_crop", lambda *_args: glare)
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    points = _eye_points(closed=False)
+
+    assert agent._classify_eyes(frame, points)[1] == "UNKNOWN"  # noqa: SLF001
+    assert agent._classify_eyes(frame, points)[1] == "UNKNOWN"  # noqa: SLF001
 
 
 def test_hybrid_never_reports_open_when_image_evidence_says_closed(

@@ -336,31 +336,58 @@ class VisionAgent:
             for indices in (self.LEFT_EYE, self.RIGHT_EYE)
         ]
         minimum = float(self.config.get("eye_appearance_min_confidence", 0.0))
+        strong_closed = min(
+            float(self.config.get("ear_strong_closed_threshold", 0.15)),
+            float(self.config["ear_closed_threshold"]),
+        )
 
         per_eye: list[str] = []
+        per_eye_trusted: list[bool] = []
         confidence_values: list[float] = []
-        for ear_state, evidence in zip(ear_states, evidences):
-            if not evidence.usable:
+        for ear, ear_state, evidence in zip(ears, ear_states, evidences):
+            if ear <= strong_closed:
+                # A deeply collapsed landmark aperture is stronger closure
+                # evidence than this lightweight appearance heuristic. This
+                # preserves CLOSED in dim light and through lens glare while
+                # keeping disagreements near the normal threshold UNKNOWN.
+                per_eye.append("CLOSED")
+                per_eye_trusted.append(evidence.usable)
+                confidence_values.append(max(0.75, evidence.confidence))
+            elif not evidence.usable:
                 per_eye.append("UNKNOWN")
+                per_eye_trusted.append(False)
             elif evidence.state != "UNKNOWN" and evidence.confidence >= minimum:
                 per_eye.append(evidence.state if evidence.state == ear_state else "UNKNOWN")
+                per_eye_trusted.append(True)
                 confidence_values.append(evidence.confidence)
             else:
-                # Weak image evidence may support a conservative CLOSED, but
-                # can never support OPEN by itself. This is intentionally
-                # asymmetric: uncertainty must not become a false-safe state.
-                per_eye.append("CLOSED" if ear_state == "CLOSED" else "UNKNOWN")
+                # The crop is visible but its appearance evidence is weak, so
+                # retain the landmark state for this eye. This lets one visible
+                # eye carry the result when the other eye is occluded.
+                per_eye.append(ear_state)
+                per_eye_trusted.append(True)
                 confidence_values.append(0.5)
 
+        trusted = [
+            state
+            for state, is_trusted in zip(per_eye, per_eye_trusted)
+            if is_trusted and state != "UNKNOWN"
+        ]
         known = [state for state in per_eye if state != "UNKNOWN"]
-        if known and all(state == "CLOSED" for state in known):
-            # One trustworthy closed eye is useful safety evidence; the other
-            # eye may be hidden by asymmetric glare.
+        if "CLOSED" in trusted:
+            # Closure is conservative when two individually visible eyes
+            # disagree (for example while one eye is being covered). This also
+            # lets the remaining closed eye drive the state immediately.
             candidate = "CLOSED"
-        elif len(known) == 2 and all(state == "OPEN" for state in known):
-            # OPEN requires agreement from both eyes to avoid a false-safe state.
+        elif "OPEN" in trusted:
+            # A single visible open eye is sufficient when its partner is lost.
             candidate = "OPEN"
+        elif not trusted and known and len(set(known)) == 1:
+            # Both crops may be poor in dim light. Preserve an unambiguous,
+            # strongly-closed EAR fallback added for low-light webcams.
+            candidate = known[0]
         else:
+            # No eye was usable, or two usable eyes directly disagreed.
             candidate = "UNKNOWN"
         confidence = float(np.mean(confidence_values)) if confidence_values else 0.0
         return mean_ear, self._smooth_eye_state(candidate), confidence
@@ -380,17 +407,24 @@ class VisionAgent:
             self._update_preview(frame)
             return VisionResult(face_detected=False, face_confidence=0)
         face_landmarks = result.multi_face_landmarks[0]
+        # Haar frequently loses the full face or reports fewer than two eyes
+        # when just one eye is covered. Once FaceMesh has found a face, let the
+        # hybrid per-eye classifier decide which individual crop is usable.
+        eye_signal_available = quality.eye_visibility >= 0.5 or (
+            bool(self.config.get("eye_hybrid_enabled", False))
+            and quality.quality != "LOST"
+        )
         self._update_preview(
             frame,
             face_landmarks,
-            eye_visible=quality.eye_visibility >= 0.5,
+            eye_visible=eye_signal_available,
             mouth_visible=quality.mouth_visibility >= 0.5,
         )
         points = face_landmarks.landmark
         ear: float | None = None
         eye_state = "UNKNOWN"
         eye_confidence = 0.0
-        if quality.eye_visibility >= 0.5:
+        if eye_signal_available:
             ear, eye_state, eye_confidence = self._classify_eyes(frame, points)
         else:
             self._smooth_eye_state("UNKNOWN")
