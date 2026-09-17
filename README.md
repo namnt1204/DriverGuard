@@ -2,7 +2,7 @@
 
 An end-to-end, privacy-first driver monitoring demo. It has deterministic simulation scenarios for reliable presentations and an optional MediaPipe webcam path for EAR, MAR and landmark-based head pose.
 
-> 📖 **Developer Guide:** Hướng dẫn cài đặt chi tiết & Luồng kiến trúc dành cho Developer xem tại [README_DEV.md](README_DEV.md).
+> 📖 **Developer Guide:** Hướng dẫn cài đặt chi tiết & Luồng kiến trúc dành cho Developer xem tại: [README_DEV.md](README_DEV.md).
 
 ## Five-minute demo
 
