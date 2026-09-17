@@ -31,6 +31,7 @@ class VisionMessage(BaseModel):
     face_confidence: float = Field(ge=0, le=1)
     ear: float | None = None
     eye_state: Literal["OPEN", "CLOSED", "UNKNOWN"] = "UNKNOWN"
+    eye_confidence: float = Field(default=0, ge=0, le=1)
     mar: float | None = None
     mouth_state: Literal["NORMAL", "YAWN", "UNKNOWN"] = "UNKNOWN"
     yaw: float | None = None

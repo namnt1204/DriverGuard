@@ -12,6 +12,97 @@ def _point(x: float = 0.0, y: float = 0.0) -> SimpleNamespace:
     return SimpleNamespace(x=x, y=y)
 
 
+def _hybrid_agent() -> VisionAgent:
+    return VisionAgent({
+        "ear_closed_threshold": 0.20,
+        "ear_hysteresis_margin": 0.03,
+        "eye_hybrid_enabled": True,
+        "eye_glare_pixel_threshold": 235,
+        "eye_max_glare_ratio": 0.12,
+        "eye_min_contrast": 0.055,
+        "eye_appearance_min_confidence": 0.55,
+        "eye_state_window_frames": 3,
+        "eye_state_min_votes": 2,
+    })
+
+
+def _eye_points(closed: bool) -> list[SimpleNamespace]:
+    points = [_point(0.5, 0.5) for _ in range(478)]
+    vertical = 0.01 if closed else 0.05
+    for indices, left, right in (
+        (VisionAgent.LEFT_EYE, 0.20, 0.40),
+        (VisionAgent.RIGHT_EYE, 0.60, 0.80),
+    ):
+        eye = (
+            _point(left, 0.50),
+            _point(left + 0.05, 0.50 - vertical),
+            _point(right - 0.05, 0.50 - vertical),
+            _point(right, 0.50),
+            _point(right - 0.05, 0.50 + vertical),
+            _point(left + 0.05, 0.50 + vertical),
+        )
+        for index, point in zip(indices, eye):
+            points[index] = point
+    return points
+
+
+def _synthetic_eye(opened: bool) -> np.ndarray:
+    crop = np.full((32, 64, 3), 145, dtype=np.uint8)
+    if opened:
+        cv2.ellipse(crop, (32, 16), (5, 9), 0, 0, 360, (25, 25, 25), -1)
+    else:
+        cv2.line(crop, (18, 16), (46, 16), (20, 20, 20), 2)
+    return crop
+
+
+def test_eye_appearance_rejects_glasses_glare() -> None:
+    agent = _hybrid_agent()
+    glare = np.full((32, 64, 3), 250, dtype=np.uint8)
+
+    evidence = agent._appearance_evidence(glare)  # noqa: SLF001
+
+    assert evidence.state == "UNKNOWN"
+    assert evidence.usable is False
+
+
+def test_hybrid_never_reports_open_when_image_evidence_says_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    agent = _hybrid_agent()
+    closed_crop = _synthetic_eye(opened=False)
+    monkeypatch.setattr(agent, "_eye_crop", lambda *_args: closed_crop)
+
+    ear, state, confidence = agent._classify_eyes(  # noqa: SLF001
+        np.zeros((100, 100, 3), dtype=np.uint8), _eye_points(closed=False)
+    )
+
+    assert ear > (
+        agent.config["ear_closed_threshold"] + agent.config["ear_hysteresis_margin"]
+    )
+    assert state == "UNKNOWN"
+    assert confidence >= 0.55
+
+
+@pytest.mark.parametrize(
+    ("closed", "opened", "expected"),
+    ((False, True, "OPEN"), (True, False, "CLOSED")),
+)
+def test_hybrid_requires_two_consistent_frames(
+    monkeypatch: pytest.MonkeyPatch,
+    closed: bool,
+    opened: bool,
+    expected: str,
+) -> None:
+    agent = _hybrid_agent()
+    crop = _synthetic_eye(opened=opened)
+    monkeypatch.setattr(agent, "_eye_crop", lambda *_args: crop)
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    points = _eye_points(closed=closed)
+
+    assert agent._classify_eyes(frame, points)[1] == "UNKNOWN"  # noqa: SLF001
+    assert agent._classify_eyes(frame, points)[1] == expected  # noqa: SLF001
+
+
 def test_masked_lower_face_keeps_eye_signal_but_mouth_unknown() -> None:
     points = [_point() for _ in range(478)]
     open_eye = (

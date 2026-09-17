@@ -16,6 +16,17 @@ quality:
   minimum_blur_score: 0.03
 vision:
   ear_closed_threshold: 0.20
+  # OPEN uses a higher boundary than CLOSED to stop state chatter near 0.20.
+  ear_hysteresis_margin: 0.03
+  eye_hybrid_enabled: true
+  # Reject eye crops dominated by lens/screen glare or too little contrast.
+  eye_glare_pixel_threshold: 235
+  eye_max_glare_ratio: 0.12
+  eye_min_contrast: 0.055
+  # Lightweight image evidence is fused with EAR; disagreement is UNKNOWN.
+  eye_appearance_min_confidence: 0.55
+  eye_state_window_frames: 3
+  eye_state_min_votes: 2
   mar_yawn_threshold: 0.60
   phone_confidence: 0.50
   face_detection_confidence: 0.50
